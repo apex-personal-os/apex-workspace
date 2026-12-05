@@ -9,13 +9,13 @@ export function signIn() {
 }
 
 export async function listRecords() {
-  const { data, error } = await backend.from('apex_records').select().is('archived_at', null).order('created_at');
+  const { data, error } = await backend.from('apex_workspace_records').select().is('archived_at', null).order('created_at');
   if (error) throw error;
   return data;
 }
 
 export async function saveRecord(record, owner) {
-  const query = backend.from('apex_records');
+  const query = backend.from('apex_workspace_records');
   const { id, ...fields } = record;
   const result = id
     ? await query.update(fields).eq('id', id).select().single()
@@ -25,6 +25,6 @@ export async function saveRecord(record, owner) {
 }
 
 export async function archiveRecord(id) {
-  const { error } = await backend.from('apex_records').update({ archived_at: new Date().toISOString() }).eq('id', id).select().single();
+  const { error } = await backend.from('apex_workspace_records').update({ archived_at: new Date().toISOString() }).eq('id', id).select().single();
   if (error) throw error;
 }
