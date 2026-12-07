@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { ArrowUpRight, Bell, CalendarDays, CircleDot, Folder, Home, Layers, ListTodo, Menu, Notebook, Plus, Search, Settings, TrendingUp, Briefcase } from 'lucide-react';
 import { backend, signIn, listRecords, saveRecord, archiveRecord } from './backend';
 import PushSettings from './PushSettings';
+import Momentum from './Momentum';
+import { CalendarView, ConflictPanel, RecordDetail, TaskView } from './WorkspaceViews';
+import { dayKey, findConflicts, rankAttention } from './engines.mjs';
 import './style.css';
 
 const pages = [
@@ -103,21 +106,24 @@ function App() {
   const kind = pages.find(([name]) => name === page)?.[2];
   const selected = records.find(({ id }) => id === route.id);
   const spaces = records.filter((record) => record.kind === 'space');
-  const tasks = records.filter((record) => record.kind === 'task' && record.state === 'active');
-  const upcoming = [...tasks].filter((record) => record.due_at).sort((a, b) => a.due_at.localeCompare(b.due_at));
-  const projects = records.filter((record) => record.kind === 'project' && record.state === 'active');
+  const allProjects = records.filter((record) => record.kind === 'project');
+  const projects = allProjects.filter((record) => record.state === 'active');
+  const conflicts = findConflicts(records);
+  const selectedDetail = selected && ['space', 'project'].includes(selected.kind) ? selected : null;
+  const attention = rankAttention(records);
+  const today = dayKey(Date.now());
 
   function openRecord(record) {
     const target = ['proposal', 'draft', 'business', 'client'].includes(record.kind) ? 'business'
       : record.kind === 'document' ? 'knowledge' : pages.find(([, , type]) => type === record.kind)?.[0].toLowerCase() || 'projects';
     const path = '#/' + target + '/' + record.id;
-    if (location.hash === path) setEdit(record);
+    if (location.hash === path && !['space', 'project'].includes(record.kind)) setEdit(record);
     else location.hash = path;
   }
 
   function closeEditor() {
     setEdit(null);
-    if (route.id) location.hash = '#/' + page.toLowerCase();
+    if (route.id && !selectedDetail) location.hash = '#/' + page.toLowerCase();
   }
 
   if (!backend) return <SignIn message="Workspace connection is pending." />;
@@ -135,11 +141,11 @@ function App() {
   if (page === 'Calendar') visible = records.filter((record) => record.starts_at || record.due_at)
     .sort((a, b) => (a.starts_at || a.due_at).localeCompare(b.starts_at || b.due_at));
 
-  const row = (record) => <button key={record.id} className="record" onClick={() => openRecord(record)}>
-    <CircleDot size={16} /><span><strong>{record.title}</strong><small>{record.starts_at ? time(record.starts_at) : record.due_at ? time(record.due_at) : record.kind}</small></span>
+  const row = (record, subtitle, key = record.id) => <button key={key} className="record" onClick={() => openRecord(record)}>
+    <CircleDot size={16} /><span><strong>{record.title}</strong><small>{subtitle || (record.starts_at ? time(record.starts_at) : record.due_at ? time(record.due_at) : record.kind)}</small></span>
     <ArrowUpRight size={16} />
   </button>;
-  const group = (title, items, empty) => <section className="card"><h2>{title}</h2>{items.length ? items.map(row) : <p>{empty}</p>}</section>;
+  const group = (title, items, empty) => <section className="card"><h2>{title}</h2>{items.length ? items.map((item) => row(item)) : <p>{empty}</p>}</section>;
 
   return <div className="app">
     <aside className={menu ? 'sidebar expanded' : 'sidebar'}>
@@ -156,18 +162,32 @@ function App() {
       {error && <p role="alert">{error}</p>}
       {route.id && !selected && !loading && !error && <p role="status">This record is unavailable.</p>}
       {page === 'Home' && <div className="grid">
-        {group('Priority attention', upcoming.slice(0, 6), 'No active tasks with deadlines.')}
+        <section className="card"><h2>Priority attention</h2>{attention.length
+          ? attention.slice(0, 6).map(({ record, reason, at }) => row(record, reason + ' · ' + time(at)))
+          : <p>No upcoming deadlines or scheduled work.</p>}</section>
+        <ConflictPanel conflicts={conflicts.slice(0, 3)} openRecord={openRecord} />
         {group('Active projects', projects, 'Create a Project to organize related work.')}
+        {group('Today’s schedule', records.filter((item) => [item.starts_at, item.due_at].some((date) => date && dayKey(date) === today)), 'No commitments today.')}
         {group('Spaces', spaces, 'Create a Space to organize an area of life.')}
       </div>}
-      {kind && group(page === 'Calendar' ? 'Agenda' : page + ' directory', visible, 'There are no records here yet.')}
-      {page === 'Momentum' && <section className="card"><h2>Execution history</h2><p>The historical ledger is pending configuration.</p></section>}
+      {selectedDetail ? <RecordDetail key={selectedDetail.id} record={selectedDetail} records={records} row={row} create={setEdit}
+        edit={setEdit} conflicts={conflicts} openRecord={openRecord} revision={records} /> : <>
+        {kind && !['Calendar', 'Tasks'].includes(page) && group(page + ' directory', visible, 'There are no records here yet.')}
+        {page === 'Tasks' && <TaskView records={records} tasks={visible} row={row} />}
+        {page === 'Calendar' && <CalendarView records={visible} row={row} conflicts={conflicts} openRecord={openRecord} create={setEdit} />}
+      </>}
+      {page === 'Momentum' && <Momentum projects={allProjects} revision={records} />}
       {page === 'Notifications' && <section className="card"><h2>Inbox</h2><p>Delivery is pending configuration.</p></section>}
       {page === 'Settings' && <div className="grid"><section className="card"><h2>Appearance and account</h2>
         <label>Theme<select value={theme} onChange={(event) => setTheme(event.target.value)}><option value="light">Light</option><option value="dark">Dark</option></select></label>
         <p>{session.user.email}</p><button onClick={() => backend.auth.signOut()}>Sign out</button></section><PushSettings owner={owner} /></div>}
     </main>
-    {(edit || selected) && <Editor key={edit?.id || selected?.id || 'new'} record={edit || selected}
+    <nav className="bottom-nav" aria-label="Mobile navigation">
+      {pages.filter(([name]) => ['Home', 'Tasks', 'Calendar', 'Projects'].includes(name)).map(([name, Icon]) =>
+        <a key={name} href={'#/' + name.toLowerCase()} aria-current={name === page ? 'page' : undefined}><Icon size={17} />{name}</a>)}
+      <button onClick={() => setMenu(!menu)} aria-expanded={menu}><Menu size={17} />More</button>
+    </nav>
+    {(edit || (selected && !selectedDetail)) && <Editor key={edit?.id || selected?.id || 'new'} record={edit || selected}
       records={records} onClose={closeEditor} onSave={async (fields) => {
         const saved = await saveRecord(fields, owner);
         setRecords((existing) => existing.some(({ id }) => id === saved.id) ? existing.map((item) => item.id === saved.id ? saved : item) : [...existing, saved]);

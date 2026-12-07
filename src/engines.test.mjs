@@ -1,0 +1,27 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { calendarRows, dayKey, findConflicts, momentumSeries } from './engines.mjs';
+
+test('calendar uses IST midnight and keeps deadline markers separate from events', () => {
+  const record = { id: 'a', starts_at: '2026-12-06T17:30:00Z', ends_at: '2026-12-06T19:30:00Z', due_at: '2026-12-06T18:30:00Z' };
+  assert.equal(dayKey(record.due_at), '2026-12-07');
+  assert.deepEqual(calendarRows([record], '2026-12-07', 'Day').map((item) => item.label), ['Scheduled', 'Deadline']);
+});
+
+test('conflicts report overlapping blocks and adjacent transition buffers independently', () => {
+  const row = (id, start, end) => ({ id, state: 'active', starts_at: '2026-12-07T' + start + ':00Z', ends_at: '2026-12-07T' + end + ':00Z' });
+  const result = findConflicts([row('a', '11:00', '12:00'), row('b', '11:30', '12:30'), row('c', '12:30', '13:00')], 10);
+  assert.deepEqual(result.map(({overlap,bufferShortfall}) => [overlap,bufferShortfall]), [[1800000,0],[0,600000]]);
+});
+
+test('momentum preserves the opening balance and supports crossing zero', () => {
+  const entries = [
+    { id: 1, occurred_at: '2026-12-01T00:00:00Z', value: -0.2 },
+    { id: 2, occurred_at: '2026-12-02T00:00:00Z', value: -0.3 },
+    { id: 3, occurred_at: '2026-12-03T00:00:00Z', value: 1 },
+  ];
+  const result = momentumSeries(entries, Date.parse(entries[1].occurred_at));
+  assert.equal(result.opening, -0.2);
+  assert.deepEqual(result.points.map((point) => point.balance), [-0.5, 0.5]);
+  assert.equal(result.negative, -0.3);
+});

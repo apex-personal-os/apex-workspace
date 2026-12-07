@@ -30,3 +30,19 @@ export async function archiveRecord(id) {
   const { error } = await backend.from('apex_workspace_records').update({ archived_at: new Date().toISOString() }).eq('id', id).select().single();
   if (error) throw error;
 }
+
+export async function listMomentum() {
+  const rows = [];
+  for (let offset = 0;; offset += 500) {
+    const { data, error } = await backend.from('apex_workspace_momentum').select()
+      .order('occurred_at').order('id').range(offset, offset + 499);
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < 500) return rows;
+  }
+}
+
+export async function adjustMomentum(project, amount, reason) {
+  const { error } = await backend.rpc('apex_workspace_adjust_momentum', { project, amount, reason });
+  if (error) throw error;
+}

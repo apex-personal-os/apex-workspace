@@ -80,3 +80,24 @@ fieldset label + label { margin-top: .5rem; }
   .welcome-art { min-height: 240px; }
   .welcome-art div { width: 225px; }
 }
+.toolbar, .tabs { display: flex; align-items: end; flex-wrap: wrap; gap: .65rem; }
+.toolbar > label { flex: 1 1 140px; }
+.workspace > .card + .card, .workspace > .card + .grid { margin-top: 1rem; }
+.tabs button[aria-pressed=true] { background: var(--hover); color: var(--accent); border-color: var(--accent); }
+.preserve-lines { white-space: pre-wrap; overflow-wrap: anywhere; }
+.conflict { border-inline-start: 3px solid #b77d65; padding-inline-start: .85rem; margin-block: 1rem; }
+.momentum-chart { width: 100%; max-height: 300px; color: var(--accent); }
+.momentum-chart .baseline { stroke: var(--line); stroke-dasharray: 5 3; }
+.momentum-chart .trend { stroke: currentColor; stroke-width: 2.5; fill: none; }
+.momentum-chart circle { fill: currentColor; }
+.ledger { list-style: none; padding: 0; }
+.ledger li { display: flex; justify-content: space-between; gap: 1rem; padding: .7rem 0; border-bottom: 1px solid var(--line); }
+.ledger small { display: block; margin-top: .25rem; }
+.bottom-nav { display: none; }
+@media (max-width: 760px) {
+  .workspace { padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+  .bottom-nav { position: fixed; z-index: 1; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; background: var(--surface); border-top: 1px solid var(--line); padding: .3rem .15rem calc(.3rem + env(safe-area-inset-bottom)); }
+  .bottom-nav a, .bottom-nav button { display: flex; flex-direction: column; border: 0; font-size: .68rem; align-items: center; justify-content: center; padding: .2rem; gap: .18rem; }
+  .sidebar.expanded + .workspace header .mobile { margin-left: 0; }
+  dialog { width: calc(100% - 1rem); }
+}
