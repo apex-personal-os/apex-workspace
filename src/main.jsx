@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowUpRight, Bell, CalendarDays, CircleDot, Folder, Home, Layers, ListTodo, Menu, Notebook, Plus, Search, Settings, TrendingUp, Briefcase } from 'lucide-react';
 import { backend, signIn, listRecords, saveRecord, archiveRecord } from './backend';
+import PushSettings from './PushSettings';
 import './style.css';
 
 const pages = [
@@ -42,6 +43,7 @@ function SignIn({ message }) {
 function App() {
   const [session, setSession] = useState(undefined);
   const [records, setRecords] = useState([]);
+  const [access, setAccess] = useState(null);
   const [route, setRoute] = useState(readRoute);
   const [edit, setEdit] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -79,10 +81,19 @@ function App() {
   useEffect(() => {
     let current = true;
     setRecords([]);
+    setAccess(null);
     if (!owner) return;
     setLoading(true);
     setError('');
-    listRecords().then((rows) => { if (current) setRecords(rows); })
+    (async () => {
+      const { data, error } = await backend.rpc('apex_workspace_can_access');
+      if (error) throw error;
+      if (!current) return;
+      setAccess(data ? owner : false);
+      if (!data) return;
+      const rows = await listRecords();
+      if (current) setRecords(rows);
+    })()
       .catch((reason) => { if (current) setError(reason.message); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
@@ -112,6 +123,11 @@ function App() {
   if (!backend) return <SignIn message="Workspace connection is pending." />;
   if (session === undefined) return <main className="status" role="status">Checking your session…</main>;
   if (!session) return <SignIn />;
+  if (access !== owner) return <main className="status">
+    <h1>APEX access</h1>
+    <p role="status">{error || (access === false ? 'This Google account is outside the workspace allowlist.' : 'Checking workspace access…')}</p>
+    <button onClick={() => backend.auth.signOut()}>Sign out</button>
+  </main>;
 
   let visible = records.filter((record) => record.kind === kind);
   if (page === 'Knowledge') visible = records.filter(({ kind }) => ['note', 'document'].includes(kind));
@@ -147,9 +163,9 @@ function App() {
       {kind && group(page === 'Calendar' ? 'Agenda' : page + ' directory', visible, 'There are no records here yet.')}
       {page === 'Momentum' && <section className="card"><h2>Execution history</h2><p>The historical ledger is pending configuration.</p></section>}
       {page === 'Notifications' && <section className="card"><h2>Inbox</h2><p>Delivery is pending configuration.</p></section>}
-      {page === 'Settings' && <section className="card"><h2>Appearance and account</h2>
+      {page === 'Settings' && <div className="grid"><section className="card"><h2>Appearance and account</h2>
         <label>Theme<select value={theme} onChange={(event) => setTheme(event.target.value)}><option value="light">Light</option><option value="dark">Dark</option></select></label>
-        <p>{session.user.email}</p><button onClick={() => backend.auth.signOut()}>Sign out</button></section>}
+        <p>{session.user.email}</p><button onClick={() => backend.auth.signOut()}>Sign out</button></section><PushSettings owner={owner} /></div>}
     </main>
     {(edit || selected) && <Editor key={edit?.id || selected?.id || 'new'} record={edit || selected}
       records={records} onClose={closeEditor} onSave={async (fields) => {

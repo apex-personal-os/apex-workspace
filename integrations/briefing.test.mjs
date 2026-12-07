@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { apexLink, briefing } from './briefing.mjs';
+import { apexLink, briefing } from '../supabase/functions/_shared/briefing.mjs';
 const base = 'https://apex-personal-os.github.io/apex-workspace/';
 const id = '1bb166c6-82b3-44d7-822b-df6230e66e72';
 

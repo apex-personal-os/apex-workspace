@@ -1,0 +1,4 @@
+project_id = "apex-workspace"
+
+[functions.apex-email]
+verify_jwt = false
