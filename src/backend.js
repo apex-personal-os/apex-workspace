@@ -1,6 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 const { VITE_SUPABASE_URL: url, VITE_SUPABASE_PUBLISHABLE_KEY: key } = import.meta.env;
-export const backend = url && key ? createClient(url, key, { auth: { flowType: 'pkce' } }) : null;
+const productionUrl = 'https://uxdwobsyacutuuzcbfsi.supabase.co';
+const allowed = !import.meta.env.PROD || url === productionUrl;
+export const backend = allowed && url && key ? createClient(url, key, { auth: { flowType: 'pkce' } }) : null;
 
 export function signIn() {
   sessionStorage.setItem('apex:return', location.hash);
