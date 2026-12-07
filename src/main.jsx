@@ -5,6 +5,7 @@ import { backend, signIn, listRecords, saveRecord, archiveRecord, listMomentum }
 import PushSettings from './PushSettings';
 import Momentum from './Momentum';
 import Acknowledgements from './Acknowledgements';
+import EmailSettings from './EmailSettings';
 import { CalendarView, ConflictPanel, LibraryView, RecordDetail, TaskView } from './WorkspaceViews';
 import { dayKey, findConflicts, rankAttention } from './engines.mjs';
 import './style.css';
@@ -255,7 +256,7 @@ function App() {
               setTimeout(() => URL.revokeObjectURL(url), 1000);
             } catch (reason) { setError(reason.message); }
           }}>Export active workspace</button>
-        </section><PushSettings owner={owner} /></div>}
+        </section><EmailSettings records={records} recipient={session.user.email} /><PushSettings owner={owner} /></div>}
     </main>
     <nav className="bottom-nav" aria-label="Mobile navigation">
       {pages.filter(([name]) => ['Home', 'Tasks', 'Calendar', 'Projects'].includes(name)).map(([name, Icon]) =>

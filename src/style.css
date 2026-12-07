@@ -114,3 +114,4 @@ fieldset label + label { margin-top: .5rem; }
 .inline-control { display: flex; align-items: center; margin: .9rem 0; }
 .inline-control input { width: auto; }
 :root[data-motion=reduced] *, :root[data-motion=reduced] *::before, :root[data-motion=reduced] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+.email-preview { display: block; width: 100%; min-height: 420px; margin-top: .85rem; border: 1px solid var(--line); border-radius: 12px; background: #f2f0e8; }

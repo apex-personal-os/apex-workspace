@@ -54,7 +54,7 @@ Deno.serve(async (request) => {
     for (const result of [tasks, events, projects, ledger]) if (result.error) throw result.error;
     const projectNames = new Map(projects.data!.map((item) => [item.id, item.title]));
     const taskRows = tasks.data!.map((item) => ({
-      ...item, project: projectNames.get(item.project_id),
+      ...item, project: projectNames.get(item.project_id), projectId: item.project_id,
       priorityReason: item.due_at && Date.parse(item.due_at) < Date.now() ? 'Overdue' : '',
     }));
     const change = ledger.data!.reduce((sum, item) => sum + Number(item.value), 0);

@@ -18,3 +18,12 @@ test('deep link generator restricts origins, routes and identifiers', () => {
   assert.throws(() => apexLink(base, 'constructor'));
   assert.throws(() => apexLink(base, 'task', '../settings'));
 });
+
+test('HTML renders task progress and a canonical Project link', () => {
+  const projectId = '2bb166c6-82b3-44d7-822b-df6230e66e72';
+  const message = briefing({base,mode:'execution',timestamp:'2026-12-06T03:00:00Z',momentum:'1 unit',events:[],
+    tasks:[{id,title:'Prepare notes',progress:45,projectId,project:'Semester'}]});
+  assert.ok(message.htmlBody.includes('width="45%"'));
+  assert.ok(message.htmlBody.includes(base + '#/projects/' + projectId));
+  assert.ok(message.htmlBody.includes(base + '#/momentum'));
+});
