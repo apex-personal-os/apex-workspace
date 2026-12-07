@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 const { VITE_SUPABASE_URL: url, VITE_SUPABASE_PUBLISHABLE_KEY: key } = import.meta.env;
-const productionUrl = 'https://uxdwobsyacutuuzcbfsi.supabase.co';
+const productionUrl = 'https://bebuhtgqvilpxtelamyj.supabase.co';
 const allowed = !import.meta.env.PROD || url === productionUrl;
 export const backend = allowed && url && key ? createClient(url, key, { auth: { flowType: 'pkce' } }) : null;
 
