@@ -25,3 +25,15 @@ test('momentum preserves the opening balance and supports crossing zero', () => 
   assert.deepEqual(result.points.map((point) => point.balance), [-0.5, 0.5]);
   assert.equal(result.negative, -0.3);
 });
+
+test('acknowledgement is due one hour before, snoozes, and rescheduling discards an old response', async () => {
+  const { acknowledgementQueue } = await import('./engines.mjs');
+  const record = { id: 'a', state: 'active', requires_acknowledgement: true, due_at: '2026-12-07T11:00:00Z' };
+  assert.equal(acknowledgementQueue([record], [], Date.parse('2026-12-07T09:59:59Z')).length, 0);
+  const response = {record_id:'a', commitment_at:record.due_at,state:'snoozed',snoozed_until:'2026-12-07T10:10:00Z'};
+  assert.equal(acknowledgementQueue([record], [response], Date.parse('2026-12-07T10:01:00Z'))[0].state, 'snoozed');
+  assert.equal(acknowledgementQueue([record], [response], Date.parse('2026-12-07T10:10:00Z'))[0].state, 'pending');
+  const moved = {...record,due_at:'2026-12-07T11:05:00Z'};
+  assert.equal(acknowledgementQueue([moved], [response], Date.parse('2026-12-07T10:06:00Z'))[0].state, 'pending');
+  assert.equal(acknowledgementQueue([record], [], Date.parse(record.due_at))[0].state, 'expired');
+});

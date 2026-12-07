@@ -4,6 +4,7 @@ import { ArrowUpRight, Bell, CalendarDays, CircleDot, Folder, Home, Layers, List
 import { backend, signIn, listRecords, saveRecord, archiveRecord, listMomentum } from './backend';
 import PushSettings from './PushSettings';
 import Momentum from './Momentum';
+import Acknowledgements from './Acknowledgements';
 import { CalendarView, ConflictPanel, LibraryView, RecordDetail, TaskView } from './WorkspaceViews';
 import { dayKey, findConflicts, rankAttention } from './engines.mjs';
 import './style.css';
@@ -216,6 +217,7 @@ function App() {
           ? attention.slice(0, 6).map(({ record, reason, at }) => row(record, reason + ' · ' + time(at)))
           : <p>No upcoming deadlines or scheduled work.</p>}</section>
         <ConflictPanel conflicts={conflicts.slice(0, 3)} openRecord={openRecord} />
+        <Acknowledgements records={records} openRecord={openRecord} pendingOnly />
         <section className="card"><h2>Active projects</h2>{projects.length ? projects.map(projectCard) : <p>Create a Project to organize related work.</p>}</section>
         {group('Today’s schedule', records.filter((item) => [item.starts_at, item.due_at].some((date) => date && dayKey(date) === today)), 'No commitments today.')}
         {group('Spaces', spaces, 'Create a Space to organize an area of life.')}
@@ -233,7 +235,8 @@ function App() {
         {page === 'Calendar' && <CalendarView records={visible} row={row} conflicts={conflicts} openRecord={openRecord} create={setEdit} />}
       </>}
       {page === 'Momentum' && <Momentum projects={allProjects} revision={records} />}
-      {page === 'Notifications' && <section className="card"><h2>Inbox</h2><p>Delivery is pending configuration.</p></section>}
+      {page === 'Notifications' && <><Acknowledgements records={records} openRecord={openRecord} />
+        <ConflictPanel conflicts={conflicts} openRecord={openRecord} /></>}
       {page === 'Settings' && <div className="grid"><section className="card"><h2>Appearance and account</h2>
         <label>Theme<select value={theme} onChange={(event) => setTheme(event.target.value)}><option value="light">Light</option><option value="dark">Dark</option></select></label>
         <p>{session.user.email}</p><button onClick={() => backend.auth.signOut()}>Sign out</button></section>
@@ -315,6 +318,7 @@ function Editor({ record, records, onClose, onSave, onArchive }) {
         progress: data.has('progress') ? Number(data.get('progress')) : 0,
         space_id: related ? space || null : null, project_id: related && kind !== 'project' ? project || null : null,
         due_at: date('due_at'), starts_at: date('starts_at'), ends_at: date('ends_at'),
+        requires_acknowledgement: data.get('requires_acknowledgement') === 'on',
       };
       if (kind === 'task') {
         if (fields.state === 'completed') fields.progress = 100;
@@ -334,6 +338,9 @@ function Editor({ record, records, onClose, onSave, onArchive }) {
         <label>End<input type="datetime-local" name="ends_at" required={kind === 'event'} defaultValue={dateValue(record.ends_at)} /></label>
         {kind !== 'event' && <label>Deadline<input type="datetime-local" name="due_at" defaultValue={dateValue(record.due_at)} /></label>}
       </fieldset>}
+      {['task', 'event'].includes(kind) && <label className="inline-control">
+        <input name="requires_acknowledgement" type="checkbox" defaultChecked={record.requires_acknowledgement} /> Request acknowledgement one hour before
+      </label>}
       {error && <p role="alert">{error}</p>}
       <div className="actions"><button className="primary" disabled={busy} type="submit">Save</button>
         {record.id && <button type="button" disabled={busy} onClick={() => confirm ? operate(() => onArchive(record.id)) : setConfirm(true)}>{confirm ? 'Confirm archive' : 'Archive'}</button>}

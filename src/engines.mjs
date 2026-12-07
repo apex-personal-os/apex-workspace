@@ -83,3 +83,18 @@ export function rankAttention(records, now = Date.now()) {
     })
     .sort((a, b) => a.at - b.at || a.record.id.localeCompare(b.record.id));
 }
+
+export function acknowledgementQueue(records, responses, now = Date.now()) {
+  const byCommitment = new Map(responses.map((row) => [row.record_id + '/' + Date.parse(row.commitment_at), row]));
+  return records.flatMap((record) => {
+    if (!record.requires_acknowledgement || record.state !== 'active') return [];
+    const commitment = record.due_at || record.starts_at;
+    const at = Date.parse(commitment);
+    if (!Number.isFinite(at) || now < at - 3600000) return [];
+    const response = byCommitment.get(record.id + '/' + at);
+    const state = ['confirmed', 'declined'].includes(response?.state) ? response.state
+      : now >= at ? 'expired'
+      : response?.state === 'snoozed' && Date.parse(response.snoozed_until) > now ? 'snoozed' : 'pending';
+    return [{ record, commitment, state, canRespond: now < at }];
+  }).sort((a, b) => Date.parse(a.commitment) - Date.parse(b.commitment) || a.record.id.localeCompare(b.record.id));
+}

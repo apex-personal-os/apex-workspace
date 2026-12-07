@@ -46,3 +46,15 @@ export async function adjustMomentum(project, amount, reason) {
   const { error } = await backend.rpc('apex_workspace_adjust_momentum', { project, amount, reason });
   if (error) throw error;
 }
+
+export async function listAcknowledgements() {
+  const { data, error } = await backend.from('apex_workspace_acknowledgements').select()
+    .gte('commitment_at', new Date(Date.now() - 86400000).toISOString());
+  if (error) throw error;
+  return data;
+}
+
+export async function acknowledge(record, commitment, response) {
+  const { error } = await backend.rpc('apex_workspace_acknowledge', { record, commitment, response });
+  if (error) throw error;
+}
