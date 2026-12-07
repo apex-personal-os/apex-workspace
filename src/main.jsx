@@ -320,10 +320,17 @@ function Editor({ record, records, onClose, onSave, onArchive }) {
         space_id: related ? space || null : null, project_id: related && kind !== 'project' ? project || null : null,
         due_at: date('due_at'), starts_at: date('starts_at'), ends_at: date('ends_at'),
         requires_acknowledgement: data.get('requires_acknowledgement') === 'on',
+        depends_on: data.getAll('depends_on'),
+        completed_quantity: data.get('completed_quantity') ? Number(data.get('completed_quantity')) : null,
+        total_quantity: data.get('total_quantity') ? Number(data.get('total_quantity')) : null,
       };
       if (kind === 'task') {
+        if ((fields.completed_quantity === null) !== (fields.total_quantity === null)) {
+          setError('Enter both quantities or clear both to use the completion estimate.');
+          return;
+        }
         if (fields.state === 'completed') fields.progress = 100;
-        if (fields.progress === 100 && fields.state !== 'cancelled') fields.state = 'completed';
+        if (fields.total_quantity === null && fields.progress === 100 && fields.state !== 'cancelled') fields.state = 'completed';
       }
       operate(() => onSave(record.id ? { ...fields, id: record.id } : { ...fields, kind }));
     }}>
@@ -333,7 +340,17 @@ function Editor({ record, records, onClose, onSave, onArchive }) {
       <label>Status<select name="state" defaultValue={record.state || 'active'}>{['active', 'paused', 'completed', 'cancelled'].map((state) => <option key={state}>{state}</option>)}</select></label>
       {related && <label>Space<select value={space} onChange={(event) => { setSpace(event.target.value); setProject(''); }}><option value="">No Space</option>{records.filter(({ kind }) => kind === 'space').map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
       {related && kind !== 'project' && <label>Project<select value={project} onChange={(event) => setProject(event.target.value)}><option value="">No Project</option>{records.filter((item) => item.kind === 'project' && (item.space_id || '') === space).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
-      {kind === 'task' && <label>Task completion (%)<input type="number" name="progress" min="0" max="100" step="any" defaultValue={record.progress || 0} /></label>}
+      {kind === 'task' && <>
+        <label>Task completion estimate (%)<input type="number" name="progress" min="0" max="100" step="any" defaultValue={record.progress || 0} /></label>
+        <fieldset><legend>Completion by quantity</legend>
+          <label>Completed quantity<input type="number" name="completed_quantity" min="0" step="any" defaultValue={record.completed_quantity ?? ''} /></label>
+          <label>Total quantity<input type="number" name="total_quantity" min="0.000000001" step="any" defaultValue={record.total_quantity ?? ''} /></label>
+        </fieldset>
+        <label>Prerequisite tasks<select name="depends_on" multiple defaultValue={record.depends_on || []}>
+          {records.filter((item) => item.kind === 'task' && item.id !== record.id).map((item) =>
+            <option value={item.id} key={item.id}>{item.title}</option>)}
+        </select></label>
+      </>}
       {['task', 'event', 'milestone'].includes(kind) && <fieldset><legend>Schedule (IST)</legend>
         <label>Start<input type="datetime-local" name="starts_at" required={kind === 'event'} defaultValue={dateValue(record.starts_at)} /></label>
         <label>End<input type="datetime-local" name="ends_at" required={kind === 'event'} defaultValue={dateValue(record.ends_at)} /></label>

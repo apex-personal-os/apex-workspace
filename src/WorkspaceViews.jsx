@@ -37,7 +37,8 @@ export function TaskView({ records, tasks, row }) {
       const items = visible.filter((task) => column === 'all' || state(task) === column);
       return <section key={column} className="card"><h2>{label}</h2>{items.length ? items.map((task) => row(task,
         [task.due_at && new Date(task.due_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
-        records.find((item) => item.id === task.project_id)?.title, task.progress + '% complete'].filter(Boolean).join(' · '))) : <p>No tasks in this view.</p>}</section>;
+        records.find((item) => item.id === task.project_id)?.title, task.progress + '% complete',
+        task.depends_on?.some((id) => records.find((item) => item.id === id)?.state !== 'completed') && 'Prerequisite pending'].filter(Boolean).join(' · '))) : <p>No tasks in this view.</p>}</section>;
     })}</div>
   </>;
 }
