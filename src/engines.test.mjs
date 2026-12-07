@@ -37,3 +37,24 @@ test('acknowledgement is due one hour before, snoozes, and rescheduling discards
   assert.equal(acknowledgementQueue([moved], [response], Date.parse('2026-12-07T10:06:00Z'))[0].state, 'pending');
   assert.equal(acknowledgementQueue([record], [], Date.parse(record.due_at))[0].state, 'expired');
 });
+
+test('a dated exam override outranks ordinary preferred work, while overdue work still appears first', async () => {
+  const { rankAttention } = await import('./engines.mjs');
+  const now = Date.parse('2026-12-07T10:00:00Z');
+  const rows = [
+    {id:'a',state:'active',space_id:'startup',due_at:'2026-12-07T12:00:00Z'},
+    {id:'b',state:'active',space_id:'academics',due_at:'2026-12-07T13:00:00Z'},
+    {id:'c',state:'active',space_id:'startup',due_at:'2026-12-07T09:00:00Z'},
+  ];
+  const prefs = {preferredSpace:'startup',examSpace:'academics',examUntil:'2026-12-07T14:00:00Z'};
+  assert.deepEqual(rankAttention(rows,now,prefs).map(({record})=>record.id), ['c','b','a']);
+  assert.deepEqual(rankAttention(rows,now,{...prefs,examUntil:'2026-12-07T09:00:00Z'}).map(({record})=>record.id), ['c','a','b']);
+});
+
+test('a prerequisite conflict survives even when scheduled blocks do not overlap', () => {
+  const rows = [
+    {id:'a',state:'active',starts_at:'2026-12-07T13:00:00Z',ends_at:'2026-12-07T14:00:00Z'},
+    {id:'b',state:'active',depends_on:['a'],starts_at:'2026-12-07T11:00:00Z',ends_at:'2026-12-07T12:00:00Z'},
+  ];
+  assert.equal(findConflicts(rows)[0].dependencyDelay, 3 * 3600000);
+});

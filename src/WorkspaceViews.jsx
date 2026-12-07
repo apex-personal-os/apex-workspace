@@ -46,8 +46,8 @@ export function TaskView({ records, tasks, row }) {
 export function ConflictPanel({ conflicts, openRecord }) {
   if (!conflicts.length) return null;
   return <section className="card"><h2>Scheduling conflicts</h2>
-    {conflicts.map(({ first, second, overlap, bufferShortfall }) => <article className="conflict" key={first.id + second.id}>
-      <p><strong>{first.title} and {second.title}</strong> · {Math.ceil((overlap || bufferShortfall) / 60000)} min {overlap ? 'overlap' : 'buffer shortfall'}</p>
+    {conflicts.map(({ first, second, overlap, bufferShortfall, dependencyDelay }) => <article className="conflict" key={first.id + second.id + Boolean(dependencyDelay)}>
+      <p><strong>{first.title} and {second.title}</strong> · {Math.ceil((dependencyDelay || overlap || bufferShortfall) / 60000)} min {dependencyDelay ? 'prerequisite delay' : overlap ? 'overlap' : 'buffer shortfall'}</p>
       <div className="toolbar"><button onClick={() => openRecord(first)}>Edit {first.title}</button><button onClick={() => openRecord(second)}>Edit {second.title}</button></div>
     </article>)}
   </section>;

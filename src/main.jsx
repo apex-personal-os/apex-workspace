@@ -61,6 +61,15 @@ function App() {
   const [buffer, setBuffer] = useState(() => Number(localStorage.getItem('apex:buffer')) || 0);
   const [motion, setMotion] = useState(() => localStorage.getItem('apex:motion') === 'reduced');
   const [projectState, setProjectState] = useState('all');
+  const [preferredSpace, setPreferredSpace] = useState(localStorage.getItem('apex:preferred-space') || '');
+  const [examSpace, setExamSpace] = useState(localStorage.getItem('apex:exam-space') || '');
+  const [examDate, setExamDate] = useState(localStorage.getItem('apex:exam-date') || '');
+
+  useEffect(() => {
+    localStorage.setItem('apex:preferred-space', preferredSpace);
+    localStorage.setItem('apex:exam-space', examSpace);
+    localStorage.setItem('apex:exam-date', examDate);
+  }, [preferredSpace, examSpace, examDate]);
 
   useEffect(() => {
     localStorage.setItem('apex:buffer', String(buffer));
@@ -149,7 +158,7 @@ function App() {
   const projects = allProjects.filter((record) => record.state === 'active');
   const conflicts = findConflicts(records, buffer);
   const selectedDetail = selected && ['space', 'project'].includes(selected.kind) ? selected : null;
-  const attention = rankAttention(records);
+  const attention = rankAttention(records, Date.now(), { preferredSpace, examSpace, examUntil: examDate && examDate + 'T23:59:59.999+05:30' });
   const today = dayKey(Date.now());
 
   function openRecord(record) {
@@ -256,6 +265,16 @@ function App() {
               setTimeout(() => URL.revokeObjectURL(url), 1000);
             } catch (reason) { setError(reason.message); }
           }}>Export active workspace</button>
+        </section>
+        <section className="card"><h2>Attention priorities</h2>
+          <label>Preferred Space<select value={preferredSpace} onChange={(event) => setPreferredSpace(event.target.value)}>
+            <option value="">No preference</option>{spaces.map((space) => <option key={space.id} value={space.id}>{space.title}</option>)}
+          </select></label>
+          <label>Exam Space<select value={examSpace} onChange={(event) => setExamSpace(event.target.value)}>
+            <option value="">No exam override</option>{spaces.map((space) => <option key={space.id} value={space.id}>{space.title}</option>)}
+          </select></label>
+          <label>Exam priority through (IST)<input type="date" value={examDate} onChange={(event) => setExamDate(event.target.value)} /></label>
+          <p>Overdue work appears first. A dated exam override raises its Space above the ordinary preference until that day ends.</p>
         </section><EmailSettings records={records} recipient={session.user.email} /><PushSettings owner={owner} /></div>}
     </main>
     <nav className="bottom-nav" aria-label="Mobile navigation">

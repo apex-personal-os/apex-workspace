@@ -50,6 +50,14 @@ export function findConflicts(records, bufferMinutes = 0) {
       conflicts.push({ first: first.record, second: second.record, overlap, bufferShortfall });
     }
   }
+  const byId = new Map(blocks.map((block) => [block.record.id, block]));
+  for (const dependent of blocks) {
+    for (const prerequisiteId of new Set(dependent.record.depends_on || [])) {
+      const prerequisite = byId.get(prerequisiteId);
+      if (!prerequisite || prerequisite.end <= dependent.start) continue;
+      conflicts.push({ first: prerequisite.record, second: dependent.record, dependencyDelay: prerequisite.end - dependent.start });
+    }
+  }
   return conflicts;
 }
 
@@ -75,13 +83,20 @@ export function momentumSeries(entries, start = -Infinity) {
   return { opening: opening / 1e9, balance: balance / 1e9, positive: positive / 1e9, negative: negative / 1e9, points };
 }
 
-export function rankAttention(records, now = Date.now()) {
+export function rankAttention(records, now = Date.now(), preferences = {}) {
+  const { examSpace, examUntil, preferredSpace } = preferences;
+  const examActive = examSpace && examUntil && Date.parse(examUntil) > now;
   return records.filter((record) => record.state === 'active' && (record.due_at || record.starts_at))
     .map((record) => {
       const at = Date.parse(record.due_at || record.starts_at);
-      return { record, at, reason: at < now ? (record.due_at ? 'Overdue' : 'Started') : 'Starts or due soon' };
+      const overdue = record.due_at && at < now;
+      const exam = examActive && record.space_id === examSpace;
+      const preferred = preferredSpace && record.space_id === preferredSpace;
+      const priority = overdue ? 3 : exam ? 2 : preferred ? 1 : 0;
+      const reason = overdue ? 'Overdue' : exam ? 'Exam priority' : preferred ? 'Preferred space' : at < now ? 'Started' : 'Starts or due soon';
+      return { record, at, priority, reason };
     })
-    .sort((a, b) => a.at - b.at || a.record.id.localeCompare(b.record.id));
+    .sort((a, b) => b.priority - a.priority || a.at - b.at || a.record.id.localeCompare(b.record.id));
 }
 
 export function acknowledgementQueue(records, responses, now = Date.now()) {
