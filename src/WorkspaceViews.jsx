@@ -103,3 +103,68 @@ export function RecordDetail({ record, records, row, create, edit, conflicts, op
     </section>}
   </>;
 }
+
+function saveText(filename, content) {
+  const url = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function LibraryView({ page, records, row, create }) {
+  const business = page === 'Business';
+  const categories = business
+    ? [['Overview', ''], ['Master Business Copy', 'business'], ['Clients', 'client'], ['Proposals', 'proposal'], ['Email drafts', 'draft']]
+    : [['All', ''], ['Notes', 'note'], ['Documents', 'document']];
+  const [category, setCategory] = useState(categories[0][0]);
+  const [query, setQuery] = useState('');
+  const [context, setContext] = useState('');
+  const kind = categories.find(([name]) => name === category)?.[1];
+  const scoped = records.filter((record) => !context || record.project_id === context);
+  const visible = scoped.filter((record) => categories.some(([, type]) => type === record.kind) &&
+    (!kind || record.kind === kind) &&
+    [record.title, record.body].some((field) => field?.toLowerCase().includes(query.trim().toLowerCase())));
+  const groups = kind ? categories.filter(([, type]) => kind === type) : categories.filter(([, type]) => type);
+  const space = records.find((record) => record.id === context)?.space_id;
+  const [actionStatus, setActionStatus] = useState('');
+  return <>
+    <section className="card">
+      <div className="tabs" aria-label={page + ' sections'}>{categories.map(([name]) =>
+        <button key={name} aria-pressed={category === name} onClick={() => { setCategory(name); setActionStatus(''); }}>{name}</button>)}</div>
+      <div className="toolbar">
+        <label>Search {page.toLowerCase()}<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+        <label>Project<select value={context} onChange={(event) => setContext(event.target.value)}><option value="">All projects</option>
+          {records.filter((item) => item.kind === 'project').map((item) => <option value={item.id} key={item.id}>{item.title}</option>)}</select></label>
+      </div>
+    </section>
+    <div className="grid">{groups.map(([name, type]) => {
+      const items = visible.filter((record) => record.kind === type);
+      return <section className="card" key={type}><h2>{name}</h2>
+        {!items.length && <p>No matching records.</p>}
+        {items.map((item) => <article className="library-record" key={item.id}>
+          {row(item)}
+          {['business', 'note', 'document', 'draft'].includes(type) && item.body && <details><summary>Preview</summary><p className="preserve-lines">{item.body}</p></details>}
+          <div className="toolbar">
+            {['business', 'note', 'document', 'draft'].includes(type) && <button onClick={() => saveText(
+              item.title.replace(/[^a-z0-9_-]+/gi, '-').slice(0, 80) + '.txt', item.title + '\n\n' + item.body)}>Export text</button>}
+            {['business', 'draft'].includes(type) && <button onClick={async () => {
+              try { await navigator.clipboard.writeText(item.body); setActionStatus('Copied to clipboard.'); }
+              catch { setActionStatus('Clipboard access is unavailable.'); }
+            }}>Copy content</button>}
+            {type === 'draft' && <button onClick={() => create({
+              kind: 'draft', title: item.title + ' (copy)', body: item.body, space_id: item.space_id, project_id: item.project_id,
+            })}>Duplicate draft</button>}
+            {['note', 'client', 'proposal'].includes(type) && <button onClick={() => create({
+              kind: 'task', title: type === 'note' ? 'Review ' + item.title : 'Follow up with ' + item.title,
+              body: item.body, space_id: item.space_id, project_id: item.project_id,
+            })}>Create {type === 'note' ? 'task' : 'follow-up'}</button>}
+          </div>
+        </article>)}
+        <button onClick={() => create({ kind: type, space_id: space, project_id: context || null })}>Add {type}</button>
+      </section>;
+    })}</div>
+    {actionStatus && <p role="status">{actionStatus}</p>}
+  </>;
+}

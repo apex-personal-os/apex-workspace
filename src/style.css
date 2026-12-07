@@ -101,3 +101,16 @@ fieldset label + label { margin-top: .5rem; }
   .sidebar.expanded + .workspace header .mobile { margin-left: 0; }
   dialog { width: calc(100% - 1rem); }
 }
+.library-record { border-bottom: 1px solid var(--line); margin-bottom: .85rem; padding-bottom: .85rem; }
+.library-record summary { margin: .65rem 0; }
+.library-record .toolbar { margin-top: .6rem; }
+.project-card { border-bottom: 1px solid var(--line); padding-bottom: .65rem; }
+.project-card details { padding: .55rem .65rem 0; }
+.project-status { font-size: .85rem; cursor: pointer; width: fit-content; }
+.project-status::marker { content: '■  '; color: var(--accent); }
+.project-status.conflict::marker, .project-status.overdue::marker { color: #b77d65; }
+.project-status.upcoming::marker { color: #ac761c; }
+.project-status.paused::marker, .project-status.completed::marker, .project-status.cancelled::marker { color: var(--muted); }
+.inline-control { display: flex; align-items: center; margin: .9rem 0; }
+.inline-control input { width: auto; }
+:root[data-motion=reduced] *, :root[data-motion=reduced] *::before, :root[data-motion=reduced] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

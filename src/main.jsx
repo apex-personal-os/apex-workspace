@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowUpRight, Bell, CalendarDays, CircleDot, Folder, Home, Layers, ListTodo, Menu, Notebook, Plus, Search, Settings, TrendingUp, Briefcase } from 'lucide-react';
-import { backend, signIn, listRecords, saveRecord, archiveRecord } from './backend';
+import { backend, signIn, listRecords, saveRecord, archiveRecord, listMomentum } from './backend';
 import PushSettings from './PushSettings';
 import Momentum from './Momentum';
-import { CalendarView, ConflictPanel, RecordDetail, TaskView } from './WorkspaceViews';
+import { CalendarView, ConflictPanel, LibraryView, RecordDetail, TaskView } from './WorkspaceViews';
 import { dayKey, findConflicts, rankAttention } from './engines.mjs';
 import './style.css';
 
@@ -47,6 +47,7 @@ function App() {
   const [session, setSession] = useState(undefined);
   const [records, setRecords] = useState([]);
   const [access, setAccess] = useState(null);
+  const mutationVersion = React.useRef(0);
   const [route, setRoute] = useState(readRoute);
   const [edit, setEdit] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -55,6 +56,15 @@ function App() {
   const [search, setSearch] = useState(false);
   const [query, setQuery] = useState('');
   const [theme, setTheme] = useState(localStorage.getItem('apex:theme') || 'light');
+  const [buffer, setBuffer] = useState(() => Number(localStorage.getItem('apex:buffer')) || 0);
+  const [motion, setMotion] = useState(() => localStorage.getItem('apex:motion') === 'reduced');
+  const [projectState, setProjectState] = useState('all');
+
+  useEffect(() => {
+    localStorage.setItem('apex:buffer', String(buffer));
+    localStorage.setItem('apex:motion', motion ? 'reduced' : 'system');
+    document.documentElement.dataset.motion = motion ? 'reduced' : 'system';
+  }, [buffer, motion]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -102,13 +112,40 @@ function App() {
     return () => { current = false; };
   }, [owner]);
 
+  useEffect(() => {
+    if (!owner || access !== owner) return;
+    let active = true;
+    let request = 0;
+    async function refresh() {
+      if (document.hidden) return;
+      const sequence = ++request;
+      const version = mutationVersion.current;
+      try {
+        const rows = await listRecords();
+        if (active && sequence === request && version === mutationVersion.current) setRecords((current) =>
+          JSON.stringify(current) === JSON.stringify(rows) ? current : rows);
+      } catch (reason) {
+        if (active && sequence === request) setError(reason.message);
+      }
+    }
+    const timer = setInterval(refresh, 15000);
+    addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [owner, access]);
+
   const page = route.page;
   const kind = pages.find(([name]) => name === page)?.[2];
   const selected = records.find(({ id }) => id === route.id);
   const spaces = records.filter((record) => record.kind === 'space');
   const allProjects = records.filter((record) => record.kind === 'project');
   const projects = allProjects.filter((record) => record.state === 'active');
-  const conflicts = findConflicts(records);
+  const conflicts = findConflicts(records, buffer);
   const selectedDetail = selected && ['space', 'project'].includes(selected.kind) ? selected : null;
   const attention = rankAttention(records);
   const today = dayKey(Date.now());
@@ -145,6 +182,19 @@ function App() {
     <CircleDot size={16} /><span><strong>{record.title}</strong><small>{subtitle || (record.starts_at ? time(record.starts_at) : record.due_at ? time(record.due_at) : record.kind)}</small></span>
     <ArrowUpRight size={16} />
   </button>;
+  const projectCard = (project) => {
+    const linked = records.filter((item) => item.project_id === project.id);
+    const issue = conflicts.find(({ first, second }) => linked.includes(first) || linked.includes(second));
+    const overdue = linked.find((item) => item.state === 'active' && item.due_at && Date.parse(item.due_at) < Date.now());
+    const next = linked.filter((item) => item.state === 'active' && item.due_at)
+      .sort((a, b) => a.due_at.localeCompare(b.due_at))[0];
+    const status = project.state !== 'active' ? project.state : issue ? 'Conflict' : overdue ? 'Overdue' : next ? 'Upcoming' : 'Clear';
+    return <article className="project-card" key={project.id}>{row(project, linked.filter((item) => item.kind === 'task').length + ' tasks')}
+      <details><summary className={'project-status ' + status.toLowerCase()}>{status}</summary>
+        {issue ? <ConflictPanel conflicts={[issue]} openRecord={openRecord} /> : (overdue || next) ? row(overdue || next) : <p>No action needed.</p>}
+      </details>
+    </article>;
+  };
   const group = (title, items, empty) => <section className="card"><h2>{title}</h2>{items.length ? items.map((item) => row(item)) : <p>{empty}</p>}</section>;
 
   return <div className="app">
@@ -166,13 +216,19 @@ function App() {
           ? attention.slice(0, 6).map(({ record, reason, at }) => row(record, reason + ' · ' + time(at)))
           : <p>No upcoming deadlines or scheduled work.</p>}</section>
         <ConflictPanel conflicts={conflicts.slice(0, 3)} openRecord={openRecord} />
-        {group('Active projects', projects, 'Create a Project to organize related work.')}
+        <section className="card"><h2>Active projects</h2>{projects.length ? projects.map(projectCard) : <p>Create a Project to organize related work.</p>}</section>
         {group('Today’s schedule', records.filter((item) => [item.starts_at, item.due_at].some((date) => date && dayKey(date) === today)), 'No commitments today.')}
         {group('Spaces', spaces, 'Create a Space to organize an area of life.')}
       </div>}
       {selectedDetail ? <RecordDetail key={selectedDetail.id} record={selectedDetail} records={records} row={row} create={setEdit}
         edit={setEdit} conflicts={conflicts} openRecord={openRecord} revision={records} /> : <>
-        {kind && !['Calendar', 'Tasks'].includes(page) && group(page + ' directory', visible, 'There are no records here yet.')}
+        {['Business', 'Knowledge'].includes(page) && <LibraryView key={page} page={page} records={records} row={row} create={setEdit} />}
+        {page === 'Projects' && <section className="card"><label>Status<select value={projectState} onChange={(event) => setProjectState(event.target.value)}>
+          <option value="all">All statuses</option>{['active', 'paused', 'completed', 'cancelled'].map((state) => <option key={state}>{state}</option>)}
+        </select></label>{allProjects.filter((item) => projectState === 'all' || item.state === projectState).map(projectCard)}
+          {!allProjects.some((item) => projectState === 'all' || item.state === projectState) && <p>No projects in this view.</p>}
+        </section>}
+        {kind && !['Projects', 'Business', 'Knowledge', 'Calendar', 'Tasks'].includes(page) && group(page + ' directory', visible, 'There are no records here yet.')}
         {page === 'Tasks' && <TaskView records={records} tasks={visible} row={row} />}
         {page === 'Calendar' && <CalendarView records={visible} row={row} conflicts={conflicts} openRecord={openRecord} create={setEdit} />}
       </>}
@@ -180,7 +236,23 @@ function App() {
       {page === 'Notifications' && <section className="card"><h2>Inbox</h2><p>Delivery is pending configuration.</p></section>}
       {page === 'Settings' && <div className="grid"><section className="card"><h2>Appearance and account</h2>
         <label>Theme<select value={theme} onChange={(event) => setTheme(event.target.value)}><option value="light">Light</option><option value="dark">Dark</option></select></label>
-        <p>{session.user.email}</p><button onClick={() => backend.auth.signOut()}>Sign out</button></section><PushSettings owner={owner} /></div>}
+        <p>{session.user.email}</p><button onClick={() => backend.auth.signOut()}>Sign out</button></section>
+        <section className="card"><h2>Scheduling and accessibility</h2>
+          <label>Transition buffer (minutes)<input type="number" min="0" max="180" value={buffer}
+            onChange={(event) => setBuffer(Math.min(180, Math.max(0, Number(event.target.value))))} /></label>
+          <label className="inline-control"><input type="checkbox" checked={motion} onChange={(event) => setMotion(event.target.checked)} /> Reduce motion</label>
+          <button onClick={async () => {
+            try {
+              const history = await listMomentum();
+              const url = URL.createObjectURL(new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), records, momentum: history }, null, 2)], { type: 'application/json' }));
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = 'apex-workspace-export.json';
+              link.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+            } catch (reason) { setError(reason.message); }
+          }}>Export active workspace</button>
+        </section><PushSettings owner={owner} /></div>}
     </main>
     <nav className="bottom-nav" aria-label="Mobile navigation">
       {pages.filter(([name]) => ['Home', 'Tasks', 'Calendar', 'Projects'].includes(name)).map(([name, Icon]) =>
@@ -190,10 +262,12 @@ function App() {
     {(edit || (selected && !selectedDetail)) && <Editor key={edit?.id || selected?.id || 'new'} record={edit || selected}
       records={records} onClose={closeEditor} onSave={async (fields) => {
         const saved = await saveRecord(fields, owner);
+        mutationVersion.current++;
         setRecords((existing) => existing.some(({ id }) => id === saved.id) ? existing.map((item) => item.id === saved.id ? saved : item) : [...existing, saved]);
         closeEditor();
       }} onArchive={async (id) => {
         await archiveRecord(id);
+        mutationVersion.current++;
         setRecords((existing) => existing.filter((record) => record.id !== id));
         closeEditor();
       }} />}
